@@ -1,0 +1,410 @@
+{
+    "name": "Lukas - Weekly Rental Reposts",
+    "flow": [
+        {
+            "id": 1,
+            "module": "builtin:BasicTrigger",
+            "version": 1,
+            "parameters": {
+                "interval": 10080,
+                "units": "minutes",
+                "hour": 9,
+                "minute": 0,
+                "day": 1
+            },
+            "mapper": {},
+            "metadata": {
+                "designer": {
+                    "x": 0,
+                    "y": 0,
+                    "name": "Weekly Schedule"
+                },
+                "restore": {
+                    "parameters": {
+                        "units": {
+                            "label": "Minutes"
+                        }
+                    }
+                }
+            }
+        },
+        {
+            "id": 2,
+            "module": "datastore:SearchRecords",
+            "version": 1,
+            "parameters": {
+                "datastore": "Lukas_Active_Listings"
+            },
+            "mapper": {
+                "key": "",
+                "limit": "10",
+                "filter": [
+                    {
+                        "field": "listing_type",
+                        "value": "FOR RENT",
+                        "operator": "equal"
+                    }
+                ],
+                "sortBy": "last_posted",
+                "sortOrder": "asc"
+            },
+            "metadata": {
+                "designer": {
+                    "x": 300,
+                    "y": 0,
+                    "name": "Get Active Rentals"
+                }
+            }
+        },
+        {
+            "id": 3,
+            "module": "builtin:BasicIterator",
+            "version": 1,
+            "parameters": {},
+            "mapper": {
+                "array": "{{2.array}}"
+            },
+            "metadata": {
+                "designer": {
+                    "x": 600,
+                    "y": 0,
+                    "name": "Loop Through Properties"
+                }
+            }
+        },
+        {
+            "id": 4,
+            "module": "util:SetVariable2",
+            "version": 1,
+            "parameters": {},
+            "mapper": {
+                "name": "days_since_post",
+                "scope": "roundtrip",
+                "value": "{{floor((now - 3.last_posted) / 86400000)}}"
+            },
+            "metadata": {
+                "designer": {
+                    "x": 900,
+                    "y": 0,
+                    "name": "Calculate Days Since Post"
+                }
+            }
+        },
+        {
+            "id": 5,
+            "module": "builtin:BasicRouter",
+            "version": 1,
+            "mapper": null,
+            "metadata": {
+                "designer": {
+                    "x": 1200,
+                    "y": 0,
+                    "name": "Check Posting Frequency"
+                }
+            },
+            "routes": [
+                {
+                    "flow": [
+                        {
+                            "id": 6,
+                            "module": "http:ActionSendData",
+                            "version": 3,
+                            "parameters": {
+                                "handleErrors": true,
+                                "useNewZLibDeCompress": true
+                            },
+                            "mapper": {
+                                "url": "{{3.property_url}}",
+                                "method": "get",
+                                "headers": [],
+                                "qs": [],
+                                "bodyType": "",
+                                "parseResponse": true,
+                                "timeout": "",
+                                "shareCookies": false,
+                                "ca": "",
+                                "rejectUnauthorized": true,
+                                "followRedirect": true,
+                                "useQuerystring": false,
+                                "gzip": true,
+                                "useMtls": false,
+                                "followAllRedirects": false
+                            },
+                            "metadata": {
+                                "designer": {
+                                    "x": 1500,
+                                    "y": -150,
+                                    "name": "Fetch Property Page"
+                                }
+                            }
+                        },
+                        {
+                            "id": 7,
+                            "module": "regexp:HTMLToText",
+                            "version": 1,
+                            "parameters": {},
+                            "mapper": {
+                                "html": "{{6.data}}",
+                                "newline": "lf",
+                                "uppercaseHeadings": true
+                            },
+                            "metadata": {
+                                "designer": {
+                                    "x": 1800,
+                                    "y": -150,
+                                    "name": "Extract Text from HTML"
+                                }
+                            }
+                        },
+                        {
+                            "id": 8,
+                            "module": "regexp:Parser",
+                            "version": 1,
+                            "parameters": {
+                                "pattern": "(?:Apply via realestate\\.com\\.au only)\\s*([\\s\\S]*?)(?=Key Details)",
+                                "global": true,
+                                "sensitive": true,
+                                "multiline": false,
+                                "singleline": false,
+                                "continueWhenNoRes": false
+                            },
+                            "mapper": {
+                                "text": "{{7.text}}"
+                            },
+                            "metadata": {
+                                "designer": {
+                                    "x": 2100,
+                                    "y": -150,
+                                    "name": "Parse Property Details"
+                                }
+                            }
+                        },
+                        {
+                            "id": 9,
+                            "module": "util:SetVariables",
+                            "version": 1,
+                            "parameters": {},
+                            "mapper": {
+                                "variables": [
+                                    {
+                                        "name": "post_number",
+                                        "value": "{{3.times_posted + 1}}"
+                                    },
+                                    {
+                                        "name": "caption_angle",
+                                        "value": "{{if(3.times_posted + 1 <= 2; \"features\"; if(3.times_posted + 1 <= 4; \"lifestyle\"; if(3.times_posted + 1 <= 6; \"urgency\"; \"mixed\")))}}"
+                                    }
+                                ],
+                                "scope": "roundtrip"
+                            },
+                            "metadata": {
+                                "designer": {
+                                    "x": 2400,
+                                    "y": -150,
+                                    "name": "Set Caption Variables"
+                                }
+                            }
+                        },
+                        {
+                            "id": 10,
+                            "module": "openai-gpt-3:CreateCompletion",
+                            "version": 1,
+                            "parameters": {
+                                "__IMTCONN__": ""
+                            },
+                            "mapper": {
+                                "model": "gpt-4o",
+                                "messages": [
+                                    {
+                                        "role": "system",
+                                        "content": "You are the social media marketing wizard for real estate agent Lukas Pedder. You create witty, sharp captions without emojis that match his personality."
+                                    },
+                                    {
+                                        "role": "user",
+                                        "content": "This FOR RENT property has been posted {{3.times_posted}} times before. Create a FRESH caption using the \"{{9.caption_angle}}\" angle.\n\nCaption angles guide:\n- \"features\": Focus on property features, rooms, amenities\n- \"lifestyle\": Highlight the lifestyle, neighborhood, what life would be like\n- \"urgency\": Create urgency, mention inspection times, \"don't miss out\"\n- \"mixed\": Still available! Mix previous angles with fresh perspective\n\nPrevious FB caption to avoid repeating: {{3.last_caption_fb}}\n\nProperty details: {{8.$1}}\n\nFollow format:\n𝗧𝗵𝗲 𝗕𝗿𝗶𝗲𝗳\n[Bed X, Bath X, Car X]\n\n𝗜𝘁'𝘀 𝗔𝗱𝗱𝗿𝗲𝘀𝘀𝗲𝗱\n[Address from details]\nFor Lease $[price] per week\n\n[Your creative copy here based on the angle - keep it short and witty]\n\nFor enquiries:\nLukas Pedder – 0426 203 693\nErin Tyson – 0478 787 263\n\nVisit our website - www.lukaspedder.areaspecialist.com.au"
+                                    }
+                                ],
+                                "max_tokens": "500",
+                                "temperature": "1.2",
+                                "select": "chat",
+                                "response_format": "text"
+                            },
+                            "metadata": {
+                                "designer": {
+                                    "x": 2700,
+                                    "y": -150,
+                                    "name": "Generate Fresh Caption"
+                                }
+                            }
+                        },
+                        {
+                            "id": 11,
+                            "module": "scenario:CallScenario",
+                            "version": 1,
+                            "parameters": {
+                                "scenario": ""
+                            },
+                            "mapper": {
+                                "propertyURL": "{{3.property_url}}",
+                                "customCaption": "{{10.result}}"
+                            },
+                            "metadata": {
+                                "designer": {
+                                    "x": 3000,
+                                    "y": -150,
+                                    "name": "Run FOR RENT Posting"
+                                },
+                                "note": "Link this to 'Lukas - Listing SM Posting - FOR RENT' scenario"
+                            }
+                        },
+                        {
+                            "id": 12,
+                            "module": "tools:Sleep",
+                            "version": 1,
+                            "parameters": {},
+                            "mapper": {
+                                "delay": "30"
+                            },
+                            "metadata": {
+                                "designer": {
+                                    "x": 3300,
+                                    "y": -150,
+                                    "name": "Rate Limit Delay"
+                                }
+                            }
+                        }
+                    ],
+                    "filter": {
+                        "name": "Ready to Repost",
+                        "conditions": [
+                            [
+                                {
+                                    "a": "{{4.days_since_post}}",
+                                    "b": "7",
+                                    "o": "number:greaterequal"
+                                }
+                            ]
+                        ]
+                    }
+                },
+                {
+                    "flow": [
+                        {
+                            "id": 13,
+                            "module": "util:SetVariable2",
+                            "version": 1,
+                            "parameters": {},
+                            "mapper": {
+                                "name": "skip_reason",
+                                "scope": "roundtrip",
+                                "value": "Property \"{{3.property_address}}\" was posted {{4.days_since_post}} days ago. Waiting until 7 days have passed."
+                            },
+                            "metadata": {
+                                "designer": {
+                                    "x": 1500,
+                                    "y": 150,
+                                    "name": "Set Skip Reason"
+                                }
+                            }
+                        }
+                    ],
+                    "filter": {
+                        "name": "Too Recent",
+                        "conditions": [
+                            [
+                                {
+                                    "a": "{{4.days_since_post}}",
+                                    "b": "7",
+                                    "o": "number:less"
+                                }
+                            ]
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": 14,
+            "module": "builtin:BasicAggregator",
+            "version": 1,
+            "parameters": {
+                "feeder": 3
+            },
+            "mapper": {
+                "property_url": "{{3.property_url}}",
+                "property_address": "{{3.property_address}}",
+                "action_taken": "{{if(4.days_since_post >= 7; \"Reposted\"; \"Skipped - too recent\")}}",
+                "days_since_post": "{{4.days_since_post}}",
+                "times_posted": "{{3.times_posted}}"
+            },
+            "metadata": {
+                "designer": {
+                    "x": 3600,
+                    "y": 0,
+                    "name": "Collect Results"
+                }
+            }
+        },
+        {
+            "id": 15,
+            "module": "util:SetVariable2",
+            "version": 1,
+            "parameters": {},
+            "mapper": {
+                "name": "email_report",
+                "scope": "roundtrip",
+                "value": "Weekly Rental Repost Report - {{formatDate(now; \"DD/MM/YYYY\")}}\n================================================\n\nTotal Active Rentals: {{length(2.array)}}\nProperties Processed: {{length(14.array)}}\nProperties Reposted: {{length(filter(14.array; action_taken; \"=\"; \"Reposted\"))}}\nProperties Skipped: {{length(filter(14.array; action_taken; \"contains\"; \"Skipped\"))}}\n\nDETAIL REPORT:\n{{join(map(14.array; \"\nProperty: \" + property_address + \"\nStatus: \" + action_taken + \"\nDays Since Last Post: \" + days_since_post + \"\nTotal Posts: \" + times_posted + \"\n------------------------\"); \"\")}}\n\nThis is an automated report from your social media posting system."
+            },
+            "metadata": {
+                "designer": {
+                    "x": 3900,
+                    "y": 0,
+                    "name": "Create Summary Report"
+                }
+            }
+        },
+        {
+            "id": 16,
+            "module": "email:ActionSendEmail",
+            "version": 7,
+            "parameters": {
+                "account": ""
+            },
+            "mapper": {
+                "to": [
+                    "LukasP@areaspecialist.com.au",
+                    "lioncreative.au@gmail.com"
+                ],
+                "subject": "Weekly Rental Repost Report - {{formatDate(now; \"DD/MM/YYYY\")}}",
+                "text": "{{15.email_report}}",
+                "contentType": "text"
+            },
+            "metadata": {
+                "designer": {
+                    "x": 4200,
+                    "y": 0,
+                    "name": "Email Report"
+                }
+            }
+        }
+    ],
+    "metadata": {
+        "instant": false,
+        "version": 1,
+        "scenario": {
+            "roundtrips": 1,
+            "maxErrors": 3,
+            "autoCommit": true,
+            "autoCommitTriggerLast": true,
+            "sequential": false,
+            "confidential": false,
+            "dataloss": false,
+            "dlq": false,
+            "freshVariables": false
+        },
+        "designer": {
+            "orphans": []
+        },
+        "zone": "eu2.make.com"
+    }
+}
